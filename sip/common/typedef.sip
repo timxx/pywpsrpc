@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2020 Weitian Leung
+ * Copyright (c) 2020-2026 Weitian Leung
  *
  * This file is part of pywpsrpc.
  *
@@ -177,8 +177,18 @@ typedef long SCODE;
     VARIANT_BOOL *boolPtr = new VARIANT_BOOL;
     if (PyBool_Check(sipPy))
         *boolPtr = sipPy == Py_True ? VARIANT_TRUE : VARIANT_FALSE;
-    else // PyLong_Check
-        *boolPtr = PyLong_AsLong(sipPy) == 0 ? VARIANT_FALSE : VARIANT_TRUE;
+    else
+    {
+        int isTrue = PyObject_IsTrue(sipPy);
+        if (isTrue < 0)
+        {
+            delete boolPtr;
+            *sipCppPtr = nullptr;
+            *sipIsErr = 1;
+            return 0;
+        }
+        *boolPtr = isTrue ? VARIANT_TRUE : VARIANT_FALSE;
+    }
 
     *sipCppPtr = boolPtr;
 

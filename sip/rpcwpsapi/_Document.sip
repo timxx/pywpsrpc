@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2020-2023 Weitian Leung
+ * Copyright (c) 2020-2026 Weitian Leung
  *
  * This file is part of pywpsrpc.
  *
@@ -805,7 +805,19 @@ namespace wpsapi
                     return false;
                 }
 
-                value = PyLong_AsLong(pyArg);
+                long long value64 = PyLong_AsLongLong(pyArg);
+                if (value64 == -1 && PyErr_Occurred())
+                    return false;
+
+                if (value64 < -2147483648LL || value64 > 2147483647LL)
+                {
+                    PyErr_Format(PyExc_OverflowError,
+                        "The %d positional argument is out of range for 'int'.",
+                        i);
+                    return false;
+                }
+
+                value = static_cast<int>(value64);
 
                 return true;
             };

@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2020-2023 Weitian Leung
+ * Copyright (c) 2020-2026 Weitian Leung
  *
  * This file is part of pywpsrpc.
  *
@@ -53,6 +53,8 @@ namespace etapi
                 {
                     PyErr_Format(PyExc_TypeError,
                         "'%s' is not a valid keyword argument", name);
+                    for (const auto &index : indexes)
+                        sipReleaseType(args[index.first], sipType_VARIANT, index.second);
                     return false;
                 }
 
@@ -61,6 +63,8 @@ namespace etapi
                     PyErr_Format(PyExc_TypeError,
                         "'%s' has already been given as a positional argument\n",
                         name);
+                    for (const auto &index : indexes)
+                        sipReleaseType(args[index.first], sipType_VARIANT, index.second);
                     return false;
                 }
 
@@ -71,9 +75,18 @@ namespace etapi
                         PyErr_Format(PyExc_TypeError,
                             "The lcid argument requires 'int' not '%s'.",
                             Py_TYPE(pyValue)->tp_name);
+                        for (const auto &index : indexes)
+                            sipReleaseType(args[index.first], sipType_VARIANT, index.second);
                         return false;
                     }
-                    *lcid = PyLong_AsLong(pyValue);
+                    long value = PyLong_AsLong(pyValue);
+                    if (value == -1 && PyErr_Occurred())
+                    {
+                        for (const auto &index : indexes)
+                            sipReleaseType(args[index.first], sipType_VARIANT, index.second);
+                        return false;
+                    }
+                    *lcid = value;
                 }
                 else
                 {
@@ -81,6 +94,18 @@ namespace etapi
                     int isError = 0;
                     args[argPos] = reinterpret_cast<VARIANT *>(
                         sipConvertToType(pyValue, sipType_VARIANT, 0, SIP_NO_CONVERTORS, &state, &isError));
+
+                    if (!args[argPos] || isError)
+                    {
+                        if (args[argPos])
+                            sipReleaseType(args[argPos], sipType_VARIANT, state);
+                        if (!PyErr_Occurred())
+                            PyErr_SetString(PyExc_TypeError,
+                                "failed to convert argument to VARIANT");
+                        for (const auto &index : indexes)
+                            sipReleaseType(args[index.first], sipType_VARIANT, index.second);
+                        return false;
+                    }
 
                     indexes.push_back(std::make_pair(argPos, state));
                 }
@@ -138,9 +163,17 @@ namespace etapi
                     PyErr_Format(PyExc_TypeError,
                         "The 30 positional argument requires 'int' not '%s'.",
                         Py_TYPE(pyArg)->tp_name);
+                    for (const auto &index : indexes)
+                        sipReleaseType(args[index.first], sipType_VARIANT, index.second);
                     return nullptr;
                 }
                 lcid = PyLong_AsLong(pyArg);
+                if (lcid == -1 && PyErr_Occurred())
+                {
+                    for (const auto &index : indexes)
+                        sipReleaseType(args[index.first], sipType_VARIANT, index.second);
+                    return nullptr;
+                }
             }
 
             static const char * const s_kwds[] =
@@ -519,9 +552,17 @@ namespace etapi
                     PyErr_Format(PyExc_TypeError,
                         "The 30 positional argument requires 'int' not '%s'.",
                         Py_TYPE(pyArg)->tp_name);
+                    for (const auto &index : indexes)
+                        sipReleaseType(args[index.first], sipType_VARIANT, index.second);
                     return nullptr;
                 }
                 lcid = PyLong_AsLong(pyArg);
+                if (lcid == -1 && PyErr_Occurred())
+                {
+                    for (const auto &index : indexes)
+                        sipReleaseType(args[index.first], sipType_VARIANT, index.second);
+                    return nullptr;
+                }
             }
 
             static const char * const s_kwds[] =
@@ -1717,9 +1758,17 @@ namespace etapi
                     PyErr_Format(PyExc_TypeError,
                         "The 30 positional argument requires 'int' not '%s'.",
                         Py_TYPE(pyArg)->tp_name);
+                    for (const auto &index : indexes)
+                        sipReleaseType(args[index.first], sipType_VARIANT, index.second);
                     return nullptr;
                 }
                 lcid = PyLong_AsLong(pyArg);
+                if (lcid == -1 && PyErr_Occurred())
+                {
+                    for (const auto &index : indexes)
+                        sipReleaseType(args[index.first], sipType_VARIANT, index.second);
+                    return nullptr;
+                }
             }
 
             static const char * const s_kwds[] =

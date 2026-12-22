@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2020 Weitian Leung
+ * Copyright (c) 2020-2026 Weitian Leung
  *
  * This file is part of pywpsrpc.
  *
@@ -18,13 +18,39 @@ struct GUID
     SIP_PYLIST Data4 /TypeHint="List[byte]"/
     {
         %GetCode
-            sipPy = sipConvertToTypedArray((void *)sipCpp->Data4, 0, "bbbbbbbb", 8, 8, SIP_READ_ONLY);
+            sipPy = sipConvertToTypedArray((void *)sipCpp->Data4, 0, "B", 1, 8, SIP_READ_ONLY);
         %End
         %SetCode
-            for (int i = 0; i < 8; ++i)
+            if (!PyList_Check(sipPy) || PyList_Size(sipPy) != 8)
             {
-                PyObject *data = PyList_GetItem(sipPy, i);
-                sipCpp->Data4[i] = sipLong_AsUnsignedChar(data);
+                PyErr_SetString(PyExc_ValueError,
+                    "GUID.Data4 requires a list of 8 unsigned bytes");
+                sipErr = 1;
+            }
+            else
+            {
+                unsigned char data[8] = { 0 };
+                for (int i = 0; i < 8; ++i)
+                {
+                    PyObject *obj = PyList_GetItem(sipPy, i);
+                    long value = PyLong_AsLong(obj);
+                    if (value == -1 && PyErr_Occurred())
+                    {
+                        sipErr = 1;
+                        break;
+                    }
+                    if (value < -128 || value > 255)
+                    {
+                        PyErr_SetString(PyExc_ValueError,
+                            "GUID.Data4 values must be in the range -128 to 255");
+                        sipErr = 1;
+                        break;
+                    }
+                    data[i] = static_cast<unsigned char>(value);
+                }
+
+                if (!sipErr)
+                    memcpy(sipCpp->Data4, data, sizeof(data));
             }
         %End
     };
@@ -43,7 +69,20 @@ struct GUID
         for (int i = 0; i < count; ++i)
         {
             PyObject *obj = PyList_GetItem(a3, i);
-            sipCpp->Data4[i] = sipLong_AsUnsignedChar(obj);
+            long value = PyLong_AsLong(obj);
+            if (value == -1 && PyErr_Occurred())
+            {
+                delete sipCpp;
+                return nullptr;
+            }
+            if (value < -128 || value > 255)
+            {
+                PyErr_SetString(PyExc_ValueError,
+                    "GUID.Data4 values must be in the range -128 to 255");
+                delete sipCpp;
+                return nullptr;
+            }
+            sipCpp->Data4[i] = static_cast<unsigned char>(value);
         }
 
         for (int i = count; i < 8; ++i)
