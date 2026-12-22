@@ -494,13 +494,30 @@ class RpcApiBuilder(sipbuild.Builder):
         sub_dir = self.project.build_dir + "/sip"
         os.makedirs(sub_dir, exist_ok=True)
 
-        if sipbuild.SIP_VERSION >= 0x060A00:
-            abi_ver = self.project.abi_version.split('.')
-        elif sipbuild.SIP_VERSION >= 0x060200:
-            abi_ver = self.project.abi_version.split('.')[0]
-        else:
+        # SIP 6.16 added the sip module configuration to
+        # copy_nonshared_sources() and SIP 6.17 changed abi_version from a
+        # string to a (major, minor) tuple.  Use build_abi (available since
+        # SIP 6.10) which is always a tuple and fall back to parsing
+        # abi_version for older versions.
+        abi_ver = getattr(self.project, "build_abi", None)
+        if abi_ver is None:
             abi_ver = self.project.abi_version
-        if sipbuild.SIP_VERSION >= 0x060F00:
+            if isinstance(abi_ver, str):
+                if sipbuild.SIP_VERSION >= 0x060A00:
+                    abi_ver = abi_ver.split('.')
+                elif sipbuild.SIP_VERSION >= 0x060200:
+                    abi_ver = abi_ver.split('.')[0]
+
+        if sipbuild.SIP_VERSION >= 0x061000:
+            sip_module_configuration = 0
+            for buildable in self.project.buildables:
+                if hasattr(buildable, "sip_module_configuration"):
+                    sip_module_configuration = buildable.sip_module_configuration
+                    break
+            sources = sipbuild.module.copy_nonshared_sources(
+                abi_ver, self.project.sip_module,
+                sip_module_configuration, sub_dir)
+        elif sipbuild.SIP_VERSION >= 0x060F00:
             sources = sipbuild.module.copy_nonshared_sources(
                 abi_ver, self.project.sip_module, sub_dir)
         else:
