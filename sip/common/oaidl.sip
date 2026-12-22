@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2020-2023 Weitian Leung
+ * Copyright (c) 2020-2026 Weitian Leung
  *
  * This file is part of pywpsrpc.
  *
@@ -44,8 +44,12 @@
     }
     else if (Py_TYPE(sipPy) == &PyLong_Type)
     {
-        V_VT(pVar) = VT_I4;
-        V_I4(pVar) = PyLong_AsLong(sipPy);
+        if (!_pyLongToVariant(sipPy, pVar))
+        {
+            delete pVar;
+            *sipIsErr = 1;
+            return 0;
+        }
     }
     else if (Py_TYPE(sipPy) == &PyBool_Type)
     {
@@ -67,26 +71,69 @@
         if (nRows > 0)
         {
             PyObject *item = PyList_GetItem(sipPy, 0);
-            // FIXME: row may not has the same cols...
-            if (Py_TYPE(item) == &PyList_Type)
+            if (PyList_Check(item))
+            {
                 nCols = PyList_Size(item);
+                for (Py_ssize_t i = 0; i < nRows; ++i)
+                {
+                    PyObject *row = PyList_GetItem(sipPy, i);
+                    if (!PyList_Check(row) || PyList_Size(row) != nCols)
+                    {
+                        PyErr_SetString(PyExc_ValueError,
+                            "All rows of a 2D list must have the same length");
+                        delete pVar;
+                        *sipIsErr = 1;
+                        return 0;
+                    }
+                }
+            }
         }
 
         SAFEARRAY *arr = nullptr;
+        bool ok = true;
         if (nCols == 0)
         {
             SAFEARRAYBOUND sab;
             sab.lLbound = 0;
             sab.cElements = nRows;
             arr = _SafeArrayCreate(VT_VARIANT, 1, &sab);
+            if (!arr)
+            {
+                PyErr_NoMemory();
+                delete pVar;
+                *sipIsErr = 1;
+                return 0;
+            }
 
-            for (int i = 0; i < nRows; ++i)
+            for (Py_ssize_t i = 0; i < nRows && ok; ++i)
             {
                 PyObject *item = PyList_GetItem(sipPy, i);
+                int state = 0;
+                int isErr = 0;
                 VARIANT *pEle = reinterpret_cast<VARIANT *>(sipConvertToType(item,
-                    sipType_VARIANT, sipTransferObj, SIP_NO_CONVERTORS, 0, sipIsErr));
-                sipReleaseType(pEle, sipType_VARIANT, 0);
-                _SafeArrayPutElement(arr, &i, pEle);
+                    sipType_VARIANT, sipTransferObj, SIP_NO_CONVERTORS, &state, &isErr));
+                if (!pEle || isErr)
+                {
+                    if (!PyErr_Occurred())
+                        PyErr_SetString(PyExc_TypeError,
+                            "Failed to convert list element to VARIANT");
+                    if (pEle)
+                        sipReleaseType(pEle, sipType_VARIANT, state);
+                    ok = false;
+                    break;
+                }
+
+                INT32 index = static_cast<INT32>(i);
+                HRESULT hr = _SafeArrayPutElement(arr, &index, pEle);
+                sipReleaseType(pEle, sipType_VARIANT, state);
+                if (hr != S_OK)
+                {
+                    PyErr_Format(PyExc_RuntimeError,
+                        "SafeArrayPutElement failed: 0x%08x",
+                        static_cast<unsigned int>(hr));
+                    ok = false;
+                    break;
+                }
             }
         }
         else
@@ -97,21 +144,58 @@
             sab[1].lLbound = 0;
             sab[1].cElements = nCols;
             arr = _SafeArrayCreate(VT_VARIANT, 2, sab);
+            if (!arr)
+            {
+                PyErr_NoMemory();
+                delete pVar;
+                *sipIsErr = 1;
+                return 0;
+            }
 
-            for (int i = 0; i < nRows; ++i)
+            for (Py_ssize_t i = 0; i < nRows && ok; ++i)
             {
                 PyObject *row = PyList_GetItem(sipPy, i);
 
-                for (int j = 0; j < nCols; ++j)
+                for (Py_ssize_t j = 0; j < nCols; ++j)
                 {
                     PyObject *item = PyList_GetItem(row, j);
+                    int state = 0;
+                    int isErr = 0;
                     VARIANT *pEle = reinterpret_cast<VARIANT *>(sipConvertToType(item,
-                        sipType_VARIANT, sipTransferObj, SIP_NO_CONVERTORS, 0, sipIsErr));
-                    sipReleaseType(pEle, sipType_VARIANT, 0);
-                    INT32 indices[] = { i, j };
-                    _SafeArrayPutElement(arr, indices, pEle);
+                        sipType_VARIANT, sipTransferObj, SIP_NO_CONVERTORS, &state, &isErr));
+                    if (!pEle || isErr)
+                    {
+                        if (!PyErr_Occurred())
+                            PyErr_SetString(PyExc_TypeError,
+                                "Failed to convert list element to VARIANT");
+                        if (pEle)
+                            sipReleaseType(pEle, sipType_VARIANT, state);
+                        ok = false;
+                        break;
+                    }
+
+                    INT32 indices[] = { static_cast<INT32>(i), static_cast<INT32>(j) };
+                    HRESULT hr = _SafeArrayPutElement(arr, indices, pEle);
+                    sipReleaseType(pEle, sipType_VARIANT, state);
+                    if (hr != S_OK)
+                    {
+                        PyErr_Format(PyExc_RuntimeError,
+                            "SafeArrayPutElement failed: 0x%08x",
+                            static_cast<unsigned int>(hr));
+                        ok = false;
+                        break;
+                    }
                 }
             }
+        }
+
+        if (!ok)
+        {
+            if (arr)
+                _SafeArrayDestroy(arr);
+            delete pVar;
+            *sipIsErr = 1;
+            return 0;
         }
 
         V_ARRAY(pVar) = arr;
@@ -134,8 +218,12 @@
     }
     else if ((sipType && sipTypeIsEnum(sipType)) || PyLong_Check(sipPy))
     {
-        V_VT(pVar) = VT_I4;
-        V_I4(pVar) = PyLong_AsLong(sipPy);
+        if (!_pyLongToVariant(sipPy, pVar))
+        {
+            delete pVar;
+            *sipIsErr = 1;
+            return 0;
+        }
     }
     else if (sipGetDateTime(sipPy, nullptr, nullptr))
     {
@@ -345,6 +433,7 @@ typedef DWORD HREFTYPE;
 %ModuleHeaderCode
 VARIANT* argMissing();
 VARIANT argMissing2();
+bool _pyLongToVariant(PyObject *pyObj, VARIANT *pVar);
 %End
 
 %ModuleCode
@@ -361,6 +450,33 @@ VARIANT* argMissing()
 VARIANT argMissing2()
 {
     return *argMissing();
+}
+
+bool _pyLongToVariant(PyObject *pyObj, VARIANT *pVar)
+{
+    int overflow = 0;
+    long long value = PyLong_AsLongLongAndOverflow(pyObj, &overflow);
+    if (value == -1 && PyErr_Occurred())
+        return false;
+
+    if (overflow == 0 && value >= -2147483648LL && value <= 2147483647LL)
+    {
+        V_VT(pVar) = VT_I4;
+        V_I4(pVar) = static_cast<INT32>(value);
+        return true;
+    }
+
+    // Spreadsheet values are doubles; keep integers exact up to 2^53.
+    if (overflow != 0 || value > 9007199254740992LL || value < -9007199254740992LL)
+    {
+        PyErr_SetString(PyExc_OverflowError,
+            "Integer is too large to be converted to VARIANT");
+        return false;
+    }
+
+    V_VT(pVar) = VT_R8;
+    V_R8(pVar) = static_cast<double>(value);
+    return true;
 }
 %End
 

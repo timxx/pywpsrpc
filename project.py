@@ -1,5 +1,5 @@
 # **
-# * Copyright (c) 2020-2025 Weitian Leung
+# * Copyright (c) 2020-2026 Weitian Leung
 # *
 # * This file is part of pywpsrpc.
 # *
@@ -25,7 +25,10 @@ class PyWpsRpcProject(sipbuild.Project):
         super().__init__(dunder_init=True)
         # newer python can only be built with newer abi version
         if sys.version_info >= (3, 9) or sipbuild.SIP_VERSION >= 0x060A00:
-            self.abi_version = "12.10"
+            # SIP 12.12 switched to the raw Python allocator, fixing
+            # interpreter shutdown crashes on Python 3.14. 12.14 also
+            # avoids a pointer type build error with recent compilers.
+            self.abi_version = "12.14" if sys.version_info >= (3, 14) else "12.10"
         else:
             self.abi_version = "12"
 

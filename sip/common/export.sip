@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2020-2023 Weitian Leung
+ * Copyright (c) 2020-2026 Weitian Leung
  *
  * This file is part of pywpsrpc.
  *
@@ -17,6 +17,7 @@ sipExportSymbol("SafeArrayGetElemsize", (void*)_MSafeArrayGetElemsize);
 sipExportSymbol("SafeArrayGetElement", (void*)_MSafeArrayGetElement);
 sipExportSymbol("SafeArrayCreate", (void*)_MSafeArrayCreate);
 sipExportSymbol("SafeArrayPutElement", (void*)_MSafeArrayPutElement);
+sipExportSymbol("SafeArrayDestroy", (void*)_MSafeArrayDestroy);
 sipExportSymbol("SafeArrayGetDim", (void*)_MSafeArrayGetDim);
 sipExportSymbol("SafeArrayGetUBound", (void*)_MSafeArrayGetUBound);
 sipExportSymbol("SafeArrayGetLBound", (void*)_MSafeArrayGetLBound);
@@ -78,6 +79,18 @@ bool parseVariantArgs(
         args[i - offset] = reinterpret_cast<VARIANT *>(
             sipConvertToType(pyArg, sipType_VARIANT, 0, SIP_NO_CONVERTORS, &state, &isError));
 
+        if (!args[i - offset] || isError)
+        {
+            if (args[i - offset])
+                sipReleaseType(args[i - offset], sipType_VARIANT, state);
+            if (!PyErr_Occurred())
+                PyErr_SetString(PyExc_TypeError,
+                    "failed to convert argument to VARIANT");
+            for (const auto &index : indexes)
+                sipReleaseType(args[index.first], sipType_VARIANT, index.second);
+            return false;
+        }
+
         indexes.push_back(std::make_pair(i - offset, state));
     }
 
@@ -120,6 +133,8 @@ bool parseVariantKwds(
         {
             PyErr_Format(PyExc_TypeError,
                 "'%s' is not a valid keyword argument", name);
+            for (const auto &index : indexes)
+                sipReleaseType(args[index.first], sipType_VARIANT, index.second);
             return false;
         }
 
@@ -128,6 +143,8 @@ bool parseVariantKwds(
             PyErr_Format(PyExc_TypeError,
                 "'%s' has already been given as a positional argument\n",
                 name);
+            for (const auto &index : indexes)
+                sipReleaseType(args[index.first], sipType_VARIANT, index.second);
             return false;
         }
 
@@ -135,6 +152,18 @@ bool parseVariantKwds(
         int isError = 0;
         args[argPos] = reinterpret_cast<VARIANT *>(
             sipConvertToType(pyValue, sipType_VARIANT, 0, SIP_NO_CONVERTORS, &state, &isError));
+
+        if (!args[argPos] || isError)
+        {
+            if (args[argPos])
+                sipReleaseType(args[argPos], sipType_VARIANT, state);
+            if (!PyErr_Occurred())
+                PyErr_SetString(PyExc_TypeError,
+                    "failed to convert argument to VARIANT");
+            for (const auto &index : indexes)
+                sipReleaseType(args[index.first], sipType_VARIANT, index.second);
+            return false;
+        }
 
         indexes.push_back(std::make_pair(argPos, state));
     }

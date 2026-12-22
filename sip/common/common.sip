@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2020-2023 Weitian Leung
+ * Copyright (c) 2020-2026 Weitian Leung
  *
  * This file is part of pywpsrpc.
  *
@@ -23,6 +23,7 @@ UINT32 _SafeArrayGetElemsize(SAFEARRAY *psa);
 HRESULT _SafeArrayGetElement(SAFEARRAY *psa, INT32 *rgIndices, void *pv);
 _SAFEARRAY_PTR _SafeArrayCreate(VARTYPE vt, UINT32 cDims, SAFEARRAYBOUND* rgsabound);
 HRESULT _SafeArrayPutElement(SAFEARRAY *psa, INT32 *rgIndices, void *pv);
+HRESULT _SafeArrayDestroy(SAFEARRAY *psa);
 UINT32 _SafeArrayGetDim(SAFEARRAY *psa);
 HRESULT _SafeArrayGetUBound(SAFEARRAY *psa, UINT32 nDim, INT32 *plUbound);
 HRESULT _SafeArrayGetLBound(SAFEARRAY *psa, UINT32 nDim, INT32 *plLbound);
@@ -134,6 +135,14 @@ HRESULT _SafeArrayPutElement(SAFEARRAY *psa, INT32 *rgIndices, void *pv)
     static pfnSafeArrayPutElement fnPutEle = (pfnSafeArrayPutElement)sipImportSymbol("SafeArrayPutElement");
 
     return fnPutEle(psa, rgIndices, pv);
+}
+
+HRESULT _SafeArrayDestroy(SAFEARRAY *psa)
+{
+    typedef HRESULT (*pfnSafeArrayDestroy)(SAFEARRAY *);
+    static pfnSafeArrayDestroy fnDestroy = (pfnSafeArrayDestroy)sipImportSymbol("SafeArrayDestroy");
+
+    return fnDestroy(psa);
 }
 
 UINT32 _SafeArrayGetDim(SAFEARRAY *psa)

@@ -168,6 +168,36 @@ class TestRpcEtApi(unittest.TestCase):
 
         workbook.Close(False)
 
+    def test_variant_large_int(self):
+        _, workbook = self.app.Workbooks.Add()
+        sheet = workbook.ActiveSheet
+
+        sheet.Range("A1").Value = 2**31
+        self.assertEqual(sheet.Range("A1").Value, float(2**31))
+
+        sheet.Range("A2").Value = 2**40
+        self.assertEqual(sheet.Range("A2").Value, float(2**40))
+
+        sheet.Range("A3").Value = 2**53
+        self.assertEqual(sheet.Range("A3").Value, float(2**53))
+
+        with self.assertRaises(OverflowError):
+            sheet.Range("A4").Value = 2**53 + 1
+
+        workbook.Close(False)
+
+    def test_variant_invalid_array(self):
+        _, workbook = self.app.Workbooks.Add()
+        sheet = workbook.ActiveSheet
+
+        with self.assertRaises(ValueError):
+            sheet.Range("A1:B2").Value = [[1, 2], [3]]
+
+        with self.assertRaises(ValueError):
+            sheet.Range("A1:B2").Value = [[1, 2], "not a row"]
+
+        workbook.Close(False)
+
     def test_font(self):
         _, workbook = self.app.Workbooks.Add()
         sheet = workbook.ActiveSheet
