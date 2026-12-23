@@ -328,6 +328,22 @@ class TestRpcWpsApi(unittest.TestCase):
         hr = wpsApp.Quit(wpsapi.wdDoNotSaveChanges)
         self.check_call("Quit", hr)
 
+    def test_non_bmp_bstr(self):
+        _, rpc = rpcwpsapi.createWpsRpcInstance()
+        self.addCleanup(kill_rpc_process, "wps", rpc)
+        _, app = rpc.getWpsApplication()
+
+        _, doc = app.Documents.Add()
+        app.Selection.InsertAfter("A\U0001F600B")
+
+        hr, rng = doc.Range()
+        self.check_call("doc.Range", hr)
+        self.assertIn("A\U0001F600B", rng.Text)
+        self.assertNotIn("\x00", rng.Text)
+
+        doc.Close(False)
+        app.Quit(wpsapi.wdDoNotSaveChanges)
+
     def test_cmp_docs(self):
         _, rpc = rpcwpsapi.createWpsRpcInstance()
         self.addCleanup(kill_rpc_process, "wps", rpc)

@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2020-2023 Weitian Leung
+ * Copyright (c) 2020-2026 Weitian Leung
  *
  * This file is part of pywpsrpc.
  *
@@ -129,7 +129,8 @@ typedef double DATE;
 
     int kind = 0;
     void *data = nullptr;
-    PyObject *obj = sipUnicodeNew(len, maxChar, &kind, &data);
+    // ``len`` counts UTF-16 code units while the buffer holds code points.
+    PyObject *obj = sipUnicodeNew(buffer.size(), maxChar, &kind, &data);
     if (!obj)
         return nullptr;
 
