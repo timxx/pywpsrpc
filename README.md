@@ -2,7 +2,7 @@
 
 [![Build Status](https://github.com/timxx/pywpsrpc/actions/workflows/main.yml/badge.svg)](https://github.com/timxx/pywpsrpc/actions)
 [![PyPI version](https://img.shields.io/pypi/v/pywpsrpc.svg)](https://pypi.org/project/pywpsrpc/)
-[![Python version](https://img.shields.io/badge/python-3.6+-green.svg)](http://python.org/)
+[![Python version](https://img.shields.io/badge/python-3.7+-green.svg)](http://python.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
 WPS Office for Linux二次开发C++接口Python绑定.
@@ -24,7 +24,7 @@ WPS二次开发接口允许开发者通过给定的接口来调起WPS并执行�
 
 
 ## 依赖
-  - Python 3.6+
+  - Python 3.7+
   - Qt5 (C++ SDK依赖)
   - WPS Office for Linux 11.1.0.9080+
   - sip 6.0+ (仅编译)

@@ -2,7 +2,7 @@
 
 [![Build Status](https://github.com/timxx/pywpsrpc/actions/workflows/main.yml/badge.svg)](https://github.com/timxx/pywpsrpc/actions)
 [![PyPI version](https://img.shields.io/pypi/v/pywpsrpc.svg)](https://pypi.org/project/pywpsrpc/)
-[![Python version](https://img.shields.io/badge/python-3.6+-green.svg)](http://python.org/)
+[![Python version](https://img.shields.io/badge/python-3.7+-green.svg)](http://python.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
 Python bindings for WPS Office RPC (for Linux version only).
@@ -25,7 +25,7 @@ For pywpsrpc document, go to the [wiki](https://github.com/timxx/pywpsrpc/wiki) 
 
 
 ## Requirements
-  - Python 3.6+
+  - Python 3.7+
   - Qt5 (the SDK required both for building & running)
   - WPS Office for Linux 11.1.0.9080+
   - sip 6.0+ (for building)
