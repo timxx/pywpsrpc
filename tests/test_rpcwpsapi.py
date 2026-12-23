@@ -5,9 +5,9 @@ import os
 import time
 import unittest
 
-import psutil
-
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)) + "/../build")
+from rpchelper import kill_rpc_process
 from pywpsrpc import rpcwpsapi
 from pywpsrpc import common
 from pywpsrpc.rpcwpsapi import wpsapi
@@ -20,6 +20,7 @@ class TestRpcWpsApi(unittest.TestCase):
 
     def test(self):
         hr, rpc = rpcwpsapi.createWpsRpcInstance()
+        self.addCleanup(kill_rpc_process, "wps", rpc)
         self.check_call("createWpsRpcInstance", hr)
 
         hr = rpc.setProcessArgs(
@@ -323,10 +324,10 @@ class TestRpcWpsApi(unittest.TestCase):
 
         hr = wpsApp.Quit(wpsapi.wdDoNotSaveChanges)
         self.check_call("Quit", hr)
-        TestRpcWpsApi.killRpc(rpc)
 
     def test_cmp_docs(self):
         _, rpc = rpcwpsapi.createWpsRpcInstance()
+        self.addCleanup(kill_rpc_process, "wps", rpc)
         _, app = rpc.getWpsApplication()
 
         _, doc1 = app.Documents.Add()
@@ -338,21 +339,6 @@ class TestRpcWpsApi(unittest.TestCase):
         # self.assertNotEqual(doc, None)
 
         app.Quit(wpsapi.wdDoNotSaveChanges)
-        TestRpcWpsApi.killRpc(rpc)
-
-    @staticmethod
-    def killRpc(rpc):
-        try:
-            _, pid = rpc.getProcessPid()
-            process = psutil.Process(pid)
-            for child in process.children(recursive=True):
-                try:
-                    child.kill()
-                except Exception:
-                    pass
-            process.kill()
-        except Exception:
-            pass
 
 
 if __name__ == "__main__":

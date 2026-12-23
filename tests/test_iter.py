@@ -4,7 +4,9 @@ import sys
 import os
 import unittest
 
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)) + "/../build")
+from rpchelper import kill_rpc_process
 from pywpsrpc import RpcProxy, RpcIter
 from pywpsrpc.rpcwpsapi import createWpsRpcInstance
 from pywpsrpc.rpcwppapi import createWppRpcInstance
@@ -15,6 +17,7 @@ class TestWps(unittest.TestCase):
 
     def test_wps(self):
         hr, rpc = createWpsRpcInstance()
+        self.addCleanup(kill_rpc_process, "wps", rpc)
         app = RpcProxy(rpc.getWpsApplication())
         docs = app.Documents
 
@@ -59,6 +62,7 @@ class TestWpp(unittest.TestCase):
 
     def test_wpp(self):
         hr, rpc = createWppRpcInstance()
+        self.addCleanup(kill_rpc_process, "wpp", rpc)
         app = RpcProxy(rpc.getWppApplication())
 
         preses = app.Presentations
@@ -84,6 +88,7 @@ class TestEt(unittest.TestCase):
 
     def test_et(self):
         hr, rpc = createEtRpcInstance()
+        self.addCleanup(kill_rpc_process, "et", rpc)
         app = RpcProxy(rpc.getEtApplication())
 
         wbs = app.Workbooks

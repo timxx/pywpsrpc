@@ -3,8 +3,10 @@
 import sys
 import os
 
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)) + "/../build")
 
+from rpchelper import with_rpc_cleanup
 from pywpsrpc.common import (FAILED, wpsapiex)
 from pywpsrpc import RpcProxy
 
@@ -39,6 +41,7 @@ def _onQuit():
     print("_onQuit")
 
 
+@with_rpc_cleanup("wps")
 def test_rpcwpsapi():
     try:
         from pywpsrpc.rpcwpsapi import (createWpsRpcInstance, wpsapi)
@@ -159,6 +162,7 @@ def _onDocumentAfterPrint(Pres, PageEx):
     print("_onDocumentAfterPrint")
 
 
+@with_rpc_cleanup("wpp")
 def test_rpcwppapi():
     try:
         from pywpsrpc.rpcwppapi import (createWppRpcInstance, wppapi)
@@ -264,6 +268,7 @@ def _onWorkbookOpen(wb):
     print("_onWorkbookOpen: ", wb.Name)
 
 
+@with_rpc_cleanup("et")
 def test_rpcetapi():
     try:
         from pywpsrpc.rpcetapi import (createEtRpcInstance, etapi)

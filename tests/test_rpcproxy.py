@@ -3,13 +3,16 @@
 import sys
 import os
 
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)) + "/../build")
 
+from rpchelper import with_rpc_cleanup
 from pywpsrpc.rpcwpsapi import (createWpsRpcInstance, wpsapi)
 from pywpsrpc.common import FAILED
 from pywpsrpc import RpcProxy
 
 
+@with_rpc_cleanup("wps")
 def main():
     hr, rpc = createWpsRpcInstance()
     if FAILED(hr):

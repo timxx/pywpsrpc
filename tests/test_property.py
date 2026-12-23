@@ -4,7 +4,9 @@ import sys
 import os
 import unittest
 
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)) + "/../build")
+from rpchelper import kill_rpc_process
 from pywpsrpc.rpcwpsapi import createWpsRpcInstance
 from pywpsrpc.rpcetapi import createEtRpcInstance
 
@@ -12,6 +14,7 @@ class TestWps(unittest.TestCase):
 
     def test_wps(self):
         hr, rpc = createWpsRpcInstance()
+        self.addCleanup(kill_rpc_process, "wps", rpc)
         hr, app = rpc.getWpsApplication()
 
         visible = app.Visible
@@ -49,6 +52,7 @@ class Testet(unittest.TestCase):
 
     def test_et(self):
         hr, rpc = createEtRpcInstance()
+        self.addCleanup(kill_rpc_process, "et", rpc)
         hr, app = rpc.getEtApplication()
 
         workbooks = app.Workbooks

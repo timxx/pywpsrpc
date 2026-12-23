@@ -4,10 +4,10 @@ import sys
 import os
 import unittest
 
-import psutil
-
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)) + "/../build")
 
+from rpchelper import kill_rpc_process
 from pywpsrpc.rpcetapi import etapi
 from pywpsrpc import (rpcetapi, common)
 from pywpsrpc.utils import RpcIter, RpcProxy
@@ -17,23 +17,14 @@ class TestRpcEtApi(unittest.TestCase):
 
     def setUp(self):
         super().setUp()
-        _, self.rpc = rpcetapi.createEtRpcInstance()
-        _, self.app = self.rpc.getEtApplication()
-        _, self.pid = self.rpc.getProcessPid()
+        hr, self.rpc = rpcetapi.createEtRpcInstance()
+        self.addCleanup(kill_rpc_process, "et", self.rpc)
+        self.assertEqual(hr, common.S_OK, "createEtRpcInstance")
+        self.assertIsNotNone(self.rpc, "createEtRpcInstance")
 
-    def tearDown(self):
-        self.app.Quit()
-        try:
-            process = psutil.Process(self.pid)
-            for child in process.children(recursive=True):
-                try:
-                    child.kill()
-                except Exception:
-                    pass
-            process.kill()
-        except Exception:
-            pass
-        super().tearDown()
+        hr, self.app = self.rpc.getEtApplication()
+        self.assertEqual(hr, common.S_OK, "getEtApplication")
+        self.assertIsNotNone(self.app, "getEtApplication")
 
     def check_call(self, funcName, hr, value=None):
         self.assertEqual(hr, common.S_OK, funcName)

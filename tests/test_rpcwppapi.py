@@ -5,10 +5,10 @@ import os
 import datetime
 import unittest
 
-import psutil
-
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)) + "/../build")
 
+from rpchelper import kill_rpc_process
 from pywpsrpc.rpcwppapi import wppapi
 from pywpsrpc import (rpcwppapi, common)
 from pywpsrpc.utils import RpcIter
@@ -20,6 +20,7 @@ class TestRpcWppApi(unittest.TestCase):
 
     def test(self):
         hr, rpc = rpcwppapi.createWppRpcInstance()
+        self.addCleanup(kill_rpc_process, "wpp", rpc)
         self.check_call("rpcwppapi.createWppRpcInstance", hr, rpc)
 
         hr, app = rpc.getWppApplication()
@@ -63,22 +64,6 @@ class TestRpcWppApi(unittest.TestCase):
 
         hr = app.Quit()
         self.check_call("ap.Quit", hr)
-
-        TestRpcWppApi.killRpc(rpc)
-
-    @staticmethod
-    def killRpc(rpc):
-        try:
-            _, pid = rpc.getProcessPid()
-            process = psutil.Process(pid)
-            for child in process.children(recursive=True):
-                try:
-                    child.kill()
-                except Exception:
-                    pass
-            process.kill()
-        except Exception:
-            pass
 
 
 if __name__ == "__main__":
