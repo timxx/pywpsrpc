@@ -55,6 +55,11 @@ class PyWpsRpcProject(sipbuild.Project):
                 self.sdk_lib_dir = dir
                 break
 
+        if self.sdk_lib_dir is None:
+            raise sipbuild.UserException(
+                "Missing WPS Office libraries, please install WPS Office "
+                "or check out the 'wpsrpc-sdk' submodule's libraries")
+
     def apply_nonuser_defaults(self, tool):
         if self.builder_factory is None:
             self.builder_factory = RpcApiBuilder
@@ -156,17 +161,13 @@ class RpcApiBindings(sipbuild.Bindings):
         # FIXME: this should be done by SIP
         for src in sources:
             tmp_file = src + "_tmp"
-            f = open(src, "rb")
-            f_tmp = open(tmp_file, "wb+")
+            with open(src, "rb") as f, open(tmp_file, "wb+") as f_tmp:
+                for line in f:
+                    m = var_pattern.match(line)
+                    if m:
+                        line = m.group(1) + b' = nullptr;\n'
+                    f_tmp.write(line)
 
-            for line in f:
-                m = var_pattern.match(line)
-                if m:
-                    line = m.group(1) + b' = nullptr;\n'
-                f_tmp.write(line)
-
-            f.close()
-            f_tmp.close()
             os.rename(tmp_file, src)
 
 
@@ -232,6 +233,15 @@ def _detect_rpc_lib(libdir, name):
     return None
 
 
+def _require_rpc_lib(libdir, name):
+    rpc_lib = _detect_rpc_lib(libdir, name)
+    if rpc_lib is None:
+        raise sipbuild.UserException(
+            "Cannot find librpc{}api_wpsqt.so or librpc{}api_sysqt5.so "
+            "in {}".format(name, name, libdir))
+    return rpc_lib
+
+
 class RpcWpsApi(RpcApiBindings):
 
     def __init__(self, project):
@@ -240,7 +250,7 @@ class RpcWpsApi(RpcApiBindings):
                 project.sdk_inc_dir + "/wps",
                 project.cxx_inc_dir]
 
-        rpc_lib = _detect_rpc_lib(project.sdk_lib_dir, "wps")
+        rpc_lib = _require_rpc_lib(project.sdk_lib_dir, "wps")
         super().__init__(project,
                          "rpcwpsapi",
                          include_dirs=dirs,
@@ -258,7 +268,7 @@ class RpcWppApi(RpcApiBindings):
                 project.sdk_inc_dir + "/wpp",
                 project.cxx_inc_dir]
 
-        rpc_lib = _detect_rpc_lib(project.sdk_lib_dir, "wpp")
+        rpc_lib = _require_rpc_lib(project.sdk_lib_dir, "wpp")
         super().__init__(project,
                          "rpcwppapi",
                          include_dirs=dirs,
@@ -275,7 +285,7 @@ class RpcEtApi(RpcApiBindings):
                 project.sdk_inc_dir + "/et",
                 project.cxx_inc_dir]
 
-        rpc_lib = _detect_rpc_lib(project.sdk_lib_dir, "et")
+        rpc_lib = _require_rpc_lib(project.sdk_lib_dir, "et")
         super().__init__(project,
                          "rpcetapi",
                          include_dirs=dirs,
@@ -394,25 +404,28 @@ class RpcApiBuilder(sipbuild.Builder):
 
         old_dir = os.getcwd()
         os.chdir(self.project.build_dir)
+        try:
+            args = [self.qmake, "-recursive", self.project.name + ".pro"]
+            if self.clang:
+                if self.libcxx:
+                    args.extend(["-spec", "linux-clang-libc++"])
+                else:
+                    args.extend(["-spec", "linux-clang"])
+            self.project.run_command(args, fatal=True)
 
-        args = [self.qmake, "-recursive", self.project.name + ".pro"]
-        if self.clang:
-            if self.libcxx:
-                args.extend(["-spec", "linux-clang-libc++"])
-            else:
-                args.extend(["-spec", "linux-clang"])
-        self.project.run_command(args, fatal=True)
-
-        self.project.progress("Compiling the project")
-        self._run_make()
-        os.chdir(old_dir)
+            self.project.progress("Compiling the project")
+            self._run_make()
+        finally:
+            os.chdir(old_dir)
 
     def install_project(self, target_dir, *, wheel_tag=None):
         self.project.progress("Installing the project")
         old_dir = os.getcwd()
         os.chdir(self.project.build_dir)
-        self._run_make(True)
-        os.chdir(old_dir)
+        try:
+            self._run_make(True)
+        finally:
+            os.chdir(old_dir)
 
     def _gen_module_pro_file(self, buildable, target_dir, installed):
         self.project.progress("Generating the %s project" % buildable.target)
