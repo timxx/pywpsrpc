@@ -138,6 +138,17 @@ class TestRpcEtApi(unittest.TestCase):
 
         workbook.Close(False)
 
+    def test_range_via_proxy(self):
+        workbook = RpcProxy(self.app.Workbooks.Add())
+        sheet = workbook.ActiveSheet
+        rng = sheet.Range("A1")
+        self.assertTrue(rng)
+
+        rng.Value = "proxy"
+        self.assertEqual(rng.Value, "proxy")
+
+        workbook.Close(False)
+
     def test_array(self):
         _, workbook = self.app.Workbooks.Add()
         sheet = workbook.ActiveSheet

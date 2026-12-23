@@ -16,6 +16,7 @@ from types import BuiltinFunctionType
 class RpcException(Exception):
 
     def __init__(self, text, hr=None):
+        super().__init__(text)
         self._text = text
         self._hr = hr
 
@@ -62,8 +63,19 @@ class RpcMethod(object):
                     result += (ret[i], )
             return result
 
-        self._proxy.last_error = ret
-        return ret == S_OK
+        if isinstance(ret, bool):
+            self._proxy.last_error = S_OK
+            return ret
+
+        if isinstance(ret, int):
+            self._proxy.last_error = ret
+            return ret == S_OK
+
+        self._proxy.last_error = S_OK
+        if isinstance(ret, IUnknown):
+            return RpcProxy(ret, self._proxy.use_exception)
+
+        return ret
 
     @property
     def __doc__(self):
