@@ -212,7 +212,9 @@ public:
 
     virtual HRESULT getWppApplication(wppapi::_Application **app /Out/) = 0;
     %MethodCode
+        int rpcStartLock = _lockRpcStart();
         sipRes = sipCpp->getWppApplication((IUnknown **)&a0);
+        _unlockRpcStart(rpcStartLock);
     %End
 
     virtual HRESULT setProcessPath(const BSTR exePath) = 0;
