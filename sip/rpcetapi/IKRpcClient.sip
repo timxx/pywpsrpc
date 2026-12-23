@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2020-2023 Weitian Leung
+ * Copyright (c) 2020-2026 Weitian Leung
  *
  * This file is part of pywpsrpc.
  *
@@ -34,39 +34,44 @@ struct IKRpcClient /Abstract/
     static HRESULT _WorkbookBeforeSave(etapi::_Workbook* Wb, VARIANT_BOOL *SaveAsUI, VARIANT_BOOL *Cancel)
     {
         HRESULT hr = E_FAIL;
+        PyObject *pyWb = _convertFromType(Wb, sipType_etapi__Workbook);
+
         SIP_BLOCK_THREADS
 
         std::list<PyObject*> pyFuncs = _GET_PY_FUNCS(WorkbookBeforeSave);
         if (!pyFuncs.empty())
             hr = S_OK;
 
-        PyObject *pyWb = Wb == nullptr ? Py_None : sipConvertFromType(Wb, sipType_etapi__Workbook, 0);
         for (auto &pyFunc : pyFuncs)
         {
             PyObject *ret = PyObject_CallFunctionObjArgs(pyFunc, pyWb, nullptr);
-            if (ret)
+            if (!ret)
             {
-                if (PyTuple_Check(ret))
-                {
-                    PyErr_Clear();
-
-                    if (SaveAsUI)
-                    {
-                        PyObject *pySaveAsUI = PyTuple_GetItem(ret, 0);
-                        *SaveAsUI = (pySaveAsUI == Py_True) ? VARIANT_TRUE : VARIANT_FALSE;
-                    }
-
-                    PyObject *pyCancel = PyTuple_GetItem(ret, 1);
-                    if (Cancel)
-                        *Cancel = (pyCancel == Py_True) ? VARIANT_TRUE : VARIANT_FALSE;
-
-                    if (pyCancel == Py_True)
-                        break;
-                }
-
-                Py_DECREF(ret);
+                PyErr_WriteUnraisable(pyFunc);
+                continue;
             }
+
+            bool cancel = false;
+            if (PyTuple_Check(ret))
+            {
+                Py_ssize_t n = PyTuple_GET_SIZE(ret);
+                if (SaveAsUI && n > 0)
+                    *SaveAsUI = (PyTuple_GET_ITEM(ret, 0) == Py_True) ? VARIANT_TRUE : VARIANT_FALSE;
+                if (n > 1)
+                {
+                    cancel = (PyTuple_GET_ITEM(ret, 1) == Py_True);
+                    if (Cancel)
+                        *Cancel = cancel ? VARIANT_TRUE : VARIANT_FALSE;
+                }
+            }
+
+            Py_DECREF(ret);
+
+            if (cancel)
+                break;
         }
+
+        Py_DECREF(pyWb);
 
         SIP_UNBLOCK_THREADS
         return hr;
@@ -74,7 +79,7 @@ struct IKRpcClient /Abstract/
 
     static HRESULT _WorkbookAfterSave(etapi::_Workbook *Wb, VARIANT_BOOL Success)
     {
-        PyObject *pySuccess = (Success == VARIANT_FALSE) ? Py_False : Py_True;
+        PyObject *pySuccess = PyBool_FromLong(Success != VARIANT_FALSE);
         return _WorkbookEvent1(Wb, pySuccess, _GET_PY_FUNCS(WorkbookAfterSave));
     }
 

@@ -3,6 +3,7 @@
 
 #include <unordered_map>
 #include <list>
+#include <cstring>
 
 #include <errno.h>
 #include <fcntl.h>
@@ -19,10 +20,13 @@ struct IID_Hash
 {
     std::size_t operator()(const IID &key) const
     {
+        uint64 last;
+        memcpy(&last, key.Data4, sizeof(last));
+
         return std::hash<uint32>()(key.Data1) ^
             std::hash<uint16>()(key.Data2) ^
             std::hash<uint16>()(key.Data3) ^
-            std::hash<uint64>()(*((uint64*)key.Data4));
+            std::hash<uint64>()(last);
     }
 };
 
@@ -77,87 +81,104 @@ static std::list<PyObject*> _getPyFuncs(const WCHAR* name, void *pFunc)
 
 #define _GET_PY_FUNCS(name) _getPyFuncs(__X(#name), (void*)_##name)
 
-#define _CALL_PYFUNC(pyFuncs, ...)  \
-    if (pyFuncs.empty())            \
-        return E_FAIL;              \
-                                    \
-    SIP_BLOCK_THREADS               \
-                                    \
-    for (auto &pyFunc : pyFuncs)    \
-    {                               \
-        PyObject *ret = PyObject_CallFunctionObjArgs(pyFunc, ##__VA_ARGS__, nullptr);  \
-        if (ret)                    \
-        {                           \
-            PyErr_Clear();          \
-            Py_DECREF(ret);         \
-        }                           \
-    }                               \
-                                    \
-    SIP_UNBLOCK_THREADS             \
-    return S_OK;
+static void _releasePyObjects() {}
 
-static HRESULT _callPyFunc(const PyFuncs &pyFuncs)
+static void _releasePyObjects(PyObject *arg0)
 {
-    _CALL_PYFUNC(pyFuncs)
+    Py_DECREF(arg0);
 }
 
-static HRESULT _callPyFunc(const PyFuncs &pyFuncs, PyObject *arg0)
+static void _releasePyObjects(PyObject *arg0, PyObject *arg1)
 {
-    _CALL_PYFUNC(pyFuncs, arg0)
+    Py_DECREF(arg0);
+    Py_DECREF(arg1);
 }
 
-static HRESULT _callPyFunc(const PyFuncs &pyFuncs, PyObject *arg0,  PyObject *arg1)
+// The arguments are borrowed by the caller only for the duration of the
+// call; this function takes ownership of them and releases them before
+// returning.  Callback exceptions are reported as unraisable: they are
+// raised on the RPC listener thread and cannot be propagated to Python.
+template <typename... Args>
+static HRESULT _callPyFunc(const PyFuncs &pyFuncs, Args... args)
 {
-    _CALL_PYFUNC(pyFuncs, arg0, arg1)
+    SIP_BLOCK_THREADS
+    if (!pyFuncs.empty())
+    {
+        for (auto &pyFunc : pyFuncs)
+        {
+            PyObject *ret = PyObject_CallFunctionObjArgs(pyFunc, args..., nullptr);
+            if (ret)
+                Py_DECREF(ret);
+            else
+                PyErr_WriteUnraisable(pyFunc);
+        }
+    }
+    _releasePyObjects(args...);
+    SIP_UNBLOCK_THREADS
+    return pyFuncs.empty() ? E_FAIL : S_OK;
 }
 
+// Always returns a new reference (including for None).
 template<typename T>
 PyObject* _convertFromType(T *cpp, const sipTypeDef *td, PyObject *transferObj = nullptr)
 {
     if (!cpp)
+    {
+        SIP_BLOCK_THREADS
+        Py_INCREF(Py_None);
+        SIP_UNBLOCK_THREADS
         return Py_None;
+    }
 
     PyObject *res = nullptr;
 
     SIP_BLOCK_THREADS
     res = sipConvertFromType(cpp, td, transferObj);
+    if (!res)
+    {
+        PyErr_Clear();
+        Py_INCREF(Py_None);
+        res = Py_None;
+    }
     SIP_UNBLOCK_THREADS
 
     return res;
 }
 
+// Takes ownership of pyObject.
 static HRESULT _doCancelEvent(
     PyObject *pyObject,
     VARIANT_BOOL *Cancel,
     const PyFuncs &pyFuncs)
 {
-    if (pyFuncs.empty())
-        return E_FAIL;
-
     SIP_BLOCK_THREADS
 
-    for (auto &pyFunc : pyFuncs)
+    if (!pyFuncs.empty())
     {
-        PyObject *ret = PyObject_CallFunctionObjArgs(pyFunc, pyObject, nullptr);
-        if (ret)
+        for (auto &pyFunc : pyFuncs)
         {
-            if (PyBool_Check(ret))
+            PyObject *ret = PyObject_CallFunctionObjArgs(pyFunc, pyObject, nullptr);
+            if (!ret)
             {
-                PyErr_Clear();
-
-                if (Cancel)
-                    *Cancel = (ret == Py_True) ? VARIANT_TRUE : VARIANT_FALSE;
-
-                if (ret == Py_True)
-                    break;
+                PyErr_WriteUnraisable(pyFunc);
+                continue;
             }
 
+            bool cancel = (ret == Py_True);
+            if (PyBool_Check(ret) && Cancel)
+                *Cancel = cancel ? VARIANT_TRUE : VARIANT_FALSE;
+
             Py_DECREF(ret);
+
+            if (cancel)
+                break;
         }
     }
 
+    Py_DECREF(pyObject);
+
     SIP_UNBLOCK_THREADS
-    return S_OK;
+    return pyFuncs.empty() ? E_FAIL : S_OK;
 }
 
 // WPS derives the RPC server port/socket name from the current time and

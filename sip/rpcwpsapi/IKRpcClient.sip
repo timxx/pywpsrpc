@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2020 Weitian Leung
+ * Copyright (c) 2020-2026 Weitian Leung
  *
  * This file is part of pywpsrpc.
  *
@@ -28,40 +28,44 @@ struct IKRpcClient /Abstract/
     static HRESULT _DocumentBeforeSave(wpsapi::_Document *Doc, VARIANT_BOOL *SaveAsUI, VARIANT_BOOL *Cancel)
     {
         HRESULT hr = E_FAIL;
+        PyObject *pyDoc = _convertFromType(Doc, sipType_wpsapi__Document);
+
         SIP_BLOCK_THREADS
 
         std::list<PyObject*> pyFuncs = _GET_PY_FUNCS(DocumentBeforeSave);
         if (!pyFuncs.empty())
             hr = S_OK;
 
-        PyObject *pyDoc = Doc == nullptr ? Py_None : sipConvertFromType(Doc, sipType_wpsapi__Document, 0);
-
         for (auto &pyFunc : pyFuncs)
         {
             PyObject *ret = PyObject_CallFunctionObjArgs(pyFunc, pyDoc, nullptr);
-            if (ret)
+            if (!ret)
             {
-                if (PyTuple_Check(ret))
-                {
-                    PyErr_Clear();
-
-                    if (SaveAsUI)
-                    {
-                        PyObject *pySaveAsUI = PyTuple_GetItem(ret, 0);
-                        *SaveAsUI = (pySaveAsUI == Py_True) ? VARIANT_TRUE : VARIANT_FALSE;
-                    }
-
-                    PyObject *pyCancel = PyTuple_GetItem(ret, 1);
-                    if (Cancel)
-                        *Cancel = (pyCancel == Py_True) ? VARIANT_TRUE : VARIANT_FALSE;
-
-                    if (pyCancel == Py_True)
-                        break;
-                }
-
-                Py_DECREF(ret);
+                PyErr_WriteUnraisable(pyFunc);
+                continue;
             }
+
+            bool cancel = false;
+            if (PyTuple_Check(ret))
+            {
+                Py_ssize_t n = PyTuple_GET_SIZE(ret);
+                if (SaveAsUI && n > 0)
+                    *SaveAsUI = (PyTuple_GET_ITEM(ret, 0) == Py_True) ? VARIANT_TRUE : VARIANT_FALSE;
+                if (n > 1)
+                {
+                    cancel = (PyTuple_GET_ITEM(ret, 1) == Py_True);
+                    if (Cancel)
+                        *Cancel = cancel ? VARIANT_TRUE : VARIANT_FALSE;
+                }
+            }
+
+            Py_DECREF(ret);
+
+            if (cancel)
+                break;
         }
+
+        Py_DECREF(pyDoc);
 
         SIP_UNBLOCK_THREADS
         return hr;
@@ -94,18 +98,20 @@ struct IKRpcClient /Abstract/
         if (pyFuncs.empty())
             return E_FAIL;
 
+        PyObject *pyDoc = _convertFromType(Doc, sipType_wpsapi__Document);
+
         SIP_BLOCK_THREADS
 
-        PyObject *pyDoc = Doc == nullptr ? Py_None : sipConvertFromType(Doc, sipType_wpsapi__Document, 0);
         for (auto &pyFunc : pyFuncs)
         {
             PyObject *ret = PyObject_CallFunction(pyFunc, "(OI)", pyDoc, SyncEventType);
             if (ret)
-            {
-                PyErr_Clear();
                 Py_DECREF(ret);
-            }
+            else
+                PyErr_WriteUnraisable(pyFunc);
         }
+
+        Py_DECREF(pyDoc);
 
         SIP_UNBLOCK_THREADS
         return S_OK;

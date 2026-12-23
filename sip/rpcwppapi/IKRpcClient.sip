@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2020 Weitian Leung
+ * Copyright (c) 2020-2026 Weitian Leung
  *
  * This file is part of pywpsrpc.
  *
@@ -83,18 +83,20 @@ struct IKRpcClient /Abstract/
         if (pyFuncs.empty())
             return E_FAIL;
 
+        PyObject *pyPres = _convertFromType(Pres, sipType_wppapi__Presentation);
+
         SIP_BLOCK_THREADS
 
-        PyObject *pyPres = Pres == nullptr ? Py_None : sipConvertFromType(Pres, sipType_wppapi__Presentation, 0);
         for (auto &pyFunc : pyFuncs)
         {
             PyObject *ret = PyObject_CallFunction(pyFunc, "(OI)", pyPres, SyncEventType);
             if (ret)
-            {
-                PyErr_Clear();
                 Py_DECREF(ret);
-            }
+            else
+                PyErr_WriteUnraisable(pyFunc);
         }
+
+        Py_DECREF(pyPres);
 
         SIP_UNBLOCK_THREADS
         return S_OK;
