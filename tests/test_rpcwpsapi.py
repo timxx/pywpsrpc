@@ -23,10 +23,6 @@ class TestRpcWpsApi(unittest.TestCase):
         self.addCleanup(kill_rpc_process, "wps", rpc)
         self.check_call("createWpsRpcInstance", hr)
 
-        hr = rpc.setProcessArgs(
-            [os.path.dirname(os.path.realpath(__file__)) + "/../pyproject.toml"])
-        self.check_call("setProcessArgs", hr)
-
         hr, wpsApp = rpc.getWpsApplication()
         self.check_call("rpc.getWpsApplication", hr)
 
@@ -34,11 +30,15 @@ class TestRpcWpsApi(unittest.TestCase):
         self.check_call("getProcessPid", hr)
         self.assertNotEqual(pid, 0, "rpc.getProcessPid")
 
+        # Passing an arbitrary text file on the command line makes newer
+        # WPS versions show a component chooser dialog instead of opening
+        # it in Writer, so open it explicitly through the Writer API.
+        docPath = os.path.dirname(os.path.realpath(__file__)) + "/../pyproject.toml"
+        self.assertTrue(wpsApp.openDocument(docPath, False), "wpsApp.openDocument")
+        time.sleep(0.5)
+
         hr, docs = wpsApp.get_Documents()
         self.check_call("get_Documents", hr)
-
-        # FIXME: some env may fails get_Count (returns 0)
-        time.sleep(0.5)
 
         hr, count = docs.get_Count()
         self.check_call("get_Count", hr)
@@ -314,7 +314,7 @@ class TestRpcWpsApi(unittest.TestCase):
         self.check_call("get_Visible", hr)
         self.assertTrue(visible, "wpsApp.get_Visible")
 
-        if not wpsApp.openDocument(os.path.dirname(os.path.realpath(__file__)) + "/../pyproject.toml", True):
+        if not wpsApp.openDocument(docPath, True):
             print("Can't open document")
 
         self.assertTrue(wpsApp.insertDocumentField("test"))
