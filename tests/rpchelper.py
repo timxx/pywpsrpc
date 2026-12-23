@@ -8,6 +8,8 @@ must therefore not rely on ``Quit()`` or on the PID alone.
 
 import functools
 import os
+import tempfile
+from contextlib import contextmanager
 
 import psutil
 
@@ -112,3 +114,24 @@ def with_rpc_cleanup(app):
                         _kill_process_tree(proc)
         return wrapper
     return decorator
+
+
+@contextmanager
+def temp_workdir():
+    """Change into a temporary directory for the duration of a test."""
+    old_cwd = os.getcwd()
+    with tempfile.TemporaryDirectory(prefix="pywpsrpc-test-") as tmpdir:
+        os.chdir(tmpdir)
+        try:
+            yield tmpdir
+        finally:
+            os.chdir(old_cwd)
+
+
+def with_temp_workdir(func):
+    """Run a test function in a temporary working directory."""
+    @functools.wraps(func)
+    def wrapper(*args, **kwargs):
+        with temp_workdir():
+            return func(*args, **kwargs)
+    return wrapper

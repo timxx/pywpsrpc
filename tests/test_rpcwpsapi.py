@@ -2,6 +2,7 @@
 
 import sys
 import os
+import tempfile
 import time
 import unittest
 
@@ -246,27 +247,29 @@ class TestRpcWpsApi(unittest.TestCase):
         hr, toc = tocs.Add(bkmRange)
         self.check_call("tocs.Add", hr)
 
-        hr = doc.SaveAs("test.docx", wpsapi.wdFormatDocument)
-        self.check_call("SaveAs", hr)
+        with tempfile.TemporaryDirectory() as tmpdir:
+            saved_path = os.path.join(tmpdir, "test.docx")
+            hr = doc.SaveAs(saved_path, wpsapi.wdFormatDocument)
+            self.check_call("SaveAs", hr)
 
-        hr = doc.Close()
-        self.check_call("Close", hr)
+            hr = doc.Close()
+            self.check_call("Close", hr)
 
-        hr, doc = docs.Open("test.docx", ReadOnly=True)
-        self.check_call("Open", hr)
+            hr, doc = docs.Open(saved_path, ReadOnly=True)
+            self.check_call("Open", hr)
 
-        hr, readOnly = doc.get_ReadOnly()
-        self.check_call("get_ReadOnly", hr)
-        self.assertTrue(readOnly, "doc.get_ReadOnly")
+            hr, readOnly = doc.get_ReadOnly()
+            self.check_call("get_ReadOnly", hr)
+            self.assertTrue(readOnly, "doc.get_ReadOnly")
 
-        hr, window = doc.get_ActiveWindow()
-        self.check_call("doc.get_ActiveWindow", hr)
+            hr, window = doc.get_ActiveWindow()
+            self.check_call("doc.get_ActiveWindow", hr)
 
-        hr, caption = window.get_Caption()
-        self.check_call("window.get_Caption", hr)
+            hr, caption = window.get_Caption()
+            self.check_call("window.get_Caption", hr)
 
-        doc.Close()
-        self.check_call("Close", hr)
+            doc.Close()
+            self.check_call("Close", hr)
 
         hr, doc = docs.Add(Visible=False)
         self.check_call("Add", hr)
