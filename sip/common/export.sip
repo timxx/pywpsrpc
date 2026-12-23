@@ -21,6 +21,7 @@ sipExportSymbol("SafeArrayDestroy", (void*)_MSafeArrayDestroy);
 sipExportSymbol("SafeArrayGetDim", (void*)_MSafeArrayGetDim);
 sipExportSymbol("SafeArrayGetUBound", (void*)_MSafeArrayGetUBound);
 sipExportSymbol("SafeArrayGetLBound", (void*)_MSafeArrayGetLBound);
+sipExportSymbol("SafeArrayGetVartype", (void*)_MSafeArrayGetVartype);
 %End
 
 %ModuleHeaderCode

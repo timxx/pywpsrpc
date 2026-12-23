@@ -296,6 +296,11 @@
         return sipConvertFromType(V_VARIANTREF(sipCpp), sipType_VARIANT, sipTransferObj);
     case VT_UNKNOWN:
         return sipConvertFromType(V_UNKNOWN(sipCpp), sipType_IUnknown, sipTransferObj);
+    case VT_NULL:
+    {
+        Py_INCREF(Py_None);
+        return Py_None;
+    }
     case VT_I1:
         return PyLong_FromLong(V_I1(sipCpp));
     case VT_UI1:
@@ -308,25 +313,6 @@
         return PyLong_FromLongLong(V_I8(sipCpp));
     case VT_UI8:
         return PyLong_FromUnsignedLongLong(V_UI8(sipCpp));
-    case VT_ARRAY:
-        {
-            UINT nSize = _SafeArrayGetElemsize(V_ARRAY(sipCpp));
-            PyObject *pyList = PyList_New(nSize);
-            for (UINT i = 0; i < nSize; ++i)
-            {
-                VARIANT var;
-                INT index = i;
-                HRESULT hr = _SafeArrayGetElement(V_ARRAY(sipCpp), &index, &var);
-                if (hr == S_OK)
-                {
-                    PyObject *pyObj = sipConvertFromType(&var, sipType_VARIANT, sipTransferObj);
-                    PyList_SetItem(pyList, i, pyObj);
-                }
-            }
-            return pyList;
-        }
-        break;
-
     case VT_DATE:
         {
             sipDateDef sipDate = { 0 };
@@ -343,48 +329,81 @@
             return sipFromDateTime(&sipDate, &sipTime);
         }
         break;
+    case VT_ARRAY:
     case VT_ARRAY | VT_VARIANT:
         {
+            if (V_VT(sipCpp) == VT_ARRAY)
+            {
+                VARTYPE elemType = VT_EMPTY;
+                if (_SafeArrayGetVartype(V_ARRAY(sipCpp), &elemType) != S_OK ||
+                    elemType != VT_VARIANT)
+                {
+                    PyErr_Format(PyExc_TypeError,
+                        "Converting from SAFEARRAY of VARTYPE (%d) is unsupported",
+                        static_cast<int>(elemType));
+                    return nullptr;
+                }
+            }
+
             UINT32 nDim = _SafeArrayGetDim(V_ARRAY(sipCpp));
-            if (nDim > 2)
+            if (nDim == 0 || nDim > 2)
             {
                 PyErr_Format(PyExc_TypeError,
                     "%d dimensions is unsupported", nDim);
                 return nullptr;
             }
 
-            auto getSize = [](SAFEARRAY *psa, UINT dim)
+            auto getSize = [](SAFEARRAY *psa, UINT dim, INT32 *lb)
             {
-                INT32 lb = 0;
                 INT32 ub = 0;
+                *lb = 0;
                 _SafeArrayGetUBound(psa, dim, &ub);
-                _SafeArrayGetLBound(psa, dim, &lb);
-                return ub - lb + 1;
+                _SafeArrayGetLBound(psa, dim, lb);
+                return ub - *lb + 1;
             };
 
             if (nDim == 2)
             {
-                INT32 nRows = getSize(V_ARRAY(sipCpp), 1);
-                INT32 nCols = getSize(V_ARRAY(sipCpp), 2);
+                INT32 lb1 = 0;
+                INT32 lb2 = 0;
+                INT32 nRows = getSize(V_ARRAY(sipCpp), 1, &lb1);
+                INT32 nCols = getSize(V_ARRAY(sipCpp), 2, &lb2);
 
                 PyObject *pyList = PyList_New(nRows);
+                if (!pyList)
+                    return nullptr;
+
                 for (INT32 i = 0; i < nRows; ++i)
                 {
                     PyObject *pyRow = PyList_New(nCols);
+                    if (!pyRow)
+                    {
+                        Py_DECREF(pyList);
+                        return nullptr;
+                    }
+
                     for (INT32 j = 0; j < nCols; ++j)
                     {
-                        INT32 indices[] = { i, j };
+                        INT32 indices[] = { lb1 + i, lb2 + j };
                         VARIANT var;
                         HRESULT hr = _SafeArrayGetElement(V_ARRAY(sipCpp), indices, &var);
                         if (hr != S_OK)
                         {
+                            Py_DECREF(pyRow);
+                            Py_DECREF(pyList);
                             PyErr_Format(PyExc_TypeError,
-                                "Failed to SafeArrayGetElement: %d, %d\n",
-                                i, j);
+                                "Failed to SafeArrayGetElement: %d, %d",
+                                lb1 + i, lb2 + j);
                             return nullptr;
                         }
 
                         PyObject *pyObj = sipConvertFromType(&var, sipType_VARIANT, sipTransferObj);
+                        if (!pyObj)
+                        {
+                            Py_DECREF(pyRow);
+                            Py_DECREF(pyList);
+                            return nullptr;
+                        }
                         PyList_SetItem(pyRow, j, pyObj);
                     }
 
@@ -394,20 +413,31 @@
             }
             else
             {
-                INT32 nElements = getSize(V_ARRAY(sipCpp), 1);
+                INT32 lb = 0;
+                INT32 nElements = getSize(V_ARRAY(sipCpp), 1, &lb);
                 PyObject *pyList = PyList_New(nElements);
+                if (!pyList)
+                    return nullptr;
+
                 for (INT32 i = 0; i < nElements; ++i)
                 {
                     VARIANT var;
-                    HRESULT hr = _SafeArrayGetElement(V_ARRAY(sipCpp), &i, &var);
+                    INT32 index = lb + i;
+                    HRESULT hr = _SafeArrayGetElement(V_ARRAY(sipCpp), &index, &var);
                     if (hr != S_OK)
                     {
+                        Py_DECREF(pyList);
                         PyErr_Format(PyExc_TypeError,
-                            "Failed to SafeArrayGetElement: %d\n", i);
+                            "Failed to SafeArrayGetElement: %d", index);
                         return nullptr;
                     }
 
                     PyObject *pyObj = sipConvertFromType(&var, sipType_VARIANT, sipTransferObj);
+                    if (!pyObj)
+                    {
+                        Py_DECREF(pyList);
+                        return nullptr;
+                    }
                     PyList_SetItem(pyList, i, pyObj);
                 }
                 return pyList;

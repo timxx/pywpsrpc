@@ -151,11 +151,14 @@ class TestRpcEtApi(unittest.TestCase):
         self.assertEqual(value[0][0], 1)
         self.assertEqual(value[0][1], "a")
 
-        # FIXME: maybe et doesn't support 2-d array???
-        sheet.Range("A2:B3").Value = [[2, 3], [4, 5]]
+        # ET ignores a 2-d array assignment, so fill the cells one by one
+        # and verify that a 2-d read returns them at the right positions.
+        sheet.Range("A2").Value = 2
+        sheet.Range("B2").Value = 3
+        sheet.Range("A3").Value = 4
+        sheet.Range("B3").Value = 5
         value = sheet.Range("A2:B3").Value
-        self.assertEqual(len(value), 2)
-        #self.assertEqual(value[1][1], 5)
+        self.assertEqual(value, [[2, 3], [4, 5]])
 
         workbook.Close(False)
 

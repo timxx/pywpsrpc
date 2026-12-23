@@ -27,6 +27,7 @@ HRESULT _SafeArrayDestroy(SAFEARRAY *psa);
 UINT32 _SafeArrayGetDim(SAFEARRAY *psa);
 HRESULT _SafeArrayGetUBound(SAFEARRAY *psa, UINT32 nDim, INT32 *plUbound);
 HRESULT _SafeArrayGetLBound(SAFEARRAY *psa, UINT32 nDim, INT32 *plLbound);
+HRESULT _SafeArrayGetVartype(SAFEARRAY *psa, VARTYPE *pvt);
 
 bool _getVarDate(double date,
                  int &year, int &month, int &day,
@@ -167,6 +168,17 @@ HRESULT _SafeArrayGetLBound(SAFEARRAY *psa, UINT32 nDim, INT32 *plLbound)
     static pfnSafeArrayGetLBound fnGetLBound = (pfnSafeArrayGetLBound)sipImportSymbol("SafeArrayGetLBound");
 
     return fnGetLBound(psa, nDim, plLbound);
+}
+
+HRESULT _SafeArrayGetVartype(SAFEARRAY *psa, VARTYPE *pvt)
+{
+    typedef HRESULT (*pfnSafeArrayGetVartype)(SAFEARRAY *, VARTYPE *);
+    static pfnSafeArrayGetVartype fnGetVartype = (pfnSafeArrayGetVartype)sipImportSymbol("SafeArrayGetVartype");
+
+    if (!fnGetVartype)
+        return E_FAIL;
+
+    return fnGetVartype(psa, pvt);
 }
 
 bool _getVarDate(double date,
