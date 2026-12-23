@@ -82,6 +82,25 @@ class PyWpsRpcProject(sipbuild.Project):
         # the sip module already contains in the package
         return []
 
+    def get_platform_tag(self):
+        tag = super().get_platform_tag()
+
+        # manylinux1 (glibc 2.5) was never defined for aarch64; PEP 600
+        # uses manylinux2014 (glibc 2.17) as the baseline for that
+        # architecture, so pip would reject the default tag.
+        if tag.startswith("manylinux_") and tag.endswith("_aarch64"):
+            parts = tag.split("_")
+            if len(parts) == 4:
+                try:
+                    version = (int(parts[1]), int(parts[2]))
+                except ValueError:
+                    pass
+                else:
+                    if version < (2, 17):
+                        tag = "manylinux_2_17_aarch64"
+
+        return tag
+
 
 class RpcApiBindings(sipbuild.Bindings):
 
